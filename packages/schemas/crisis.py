@@ -42,6 +42,30 @@ class CrisisStage(str, Enum):
     RESOLVED = "RESOLVED"
     POST_REVIEW = "POST_REVIEW"
 
+class EventSourceType(str, Enum):
+    """Where an inbound event came from."""
+
+    EMPLOYEE_AGENT = "EMPLOYEE_AGENT"
+    CEO_AGENT = "CEO_AGENT"
+    AUDIT = "AUDIT"
+    QA = "QA"
+    PRODUCTION = "PRODUCTION"
+    INVENTORY = "INVENTORY"
+    SUPPLY_CHAIN = "SUPPLY_CHAIN"
+    STAFF_PORTAL = "STAFF_PORTAL"
+    INTERNAL_CHAT = "INTERNAL_CHAT"
+    MEDIA = "MEDIA"
+    IOT = "IOT"
+    SYSTEM = "SYSTEM"
+    OTHER = "OTHER"
+
+
+class CrisisRoute(str, Enum):
+    """Routing decision for the COO Agent intake layer."""
+
+    FAST_PATH = "FAST_PATH"
+    CRISIS_PATH = "CRISIS_PATH"
+    HUMAN_ESCALATION = "HUMAN_ESCALATION"
 
 class AffectedScope(SchemaModel):
     """What part of the operation a crisis touches.
@@ -73,6 +97,44 @@ class CrisisSignal(SchemaModel):
     detected_at: datetime = Field(default_factory=utcnow)
     raw: dict = Field(default_factory=dict)
 
+class CrisisEvent(SchemaModel):
+    """Normalized event entering the COO Agent.
+
+    This is the contract between the Event Bus, Intake layer, Classifier/Router,
+    and COO Orchestrator. It represents an inbound signal before it becomes a
+    fully managed Crisis aggregate.
+    """
+
+    id: str = Field(default_factory=lambda: new_id("event"))
+    source_type: EventSourceType = EventSourceType.OTHER
+    source_system: str
+    reported_by: ActorRef | None = None
+
+    title: str
+    description: str
+    category_hint: CrisisCategory = CrisisCategory.OTHER
+    severity_hint: Severity = Severity.MODERATE
+
+    event_time: datetime = Field(default_factory=utcnow)
+    received_at: datetime = Field(default_factory=utcnow)
+
+    correlation_id: str | None = None
+    related_crisis_id: str | None = None
+
+    raw_payload: dict = Field(default_factory=dict)
+    metadata: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+
+
+class RoutingDecision(SchemaModel):
+    """Classifier/router output for the COO intake pipeline."""
+
+    route: CrisisRoute
+    event_type: CrisisCategory = CrisisCategory.OTHER
+    severity: Severity = Severity.MODERATE
+    confidence: float = Field(ge=0.0, le=1.0)
+    reason: str
+    requires_human_attention: bool = False
 
 class Crisis(SchemaModel):
     """The aggregate the COO agent reasons about during an incident.
