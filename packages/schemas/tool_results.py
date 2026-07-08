@@ -71,9 +71,32 @@ class StatusSnapshot(SchemaModel):
     metrics: dict[str, float] = Field(default_factory=dict)
 
 
+class InventorySnapshot(SchemaModel):
+    """Stock position for a SKU, returned by the inventory tool."""
+
+    sku: str
+    on_hand_units: int = Field(default=0, ge=0)
+    in_transit_units: int = Field(default=0, ge=0)
+    warehouses: dict[str, int] = Field(default_factory=dict)
+    captured_at: datetime = Field(default_factory=utcnow)
+
+
+class BatchTraceResult(SchemaModel):
+    """Mapping of a batch id to its production line and downstream shipments."""
+
+    batch_id: str
+    production_line: str | None = None
+    produced_at: datetime | None = None
+    shipped_to: list[str] = Field(default_factory=list)
+    affected_skus: list[str] = Field(default_factory=list)
+    units_estimated: int | None = Field(default=None, ge=0)
+
+
 # Precise result types for each system call (envelope + domain payload).
 ChatToolResult = ToolResult[MessageReceipt]
 PortalToolResult = ToolResult[AnnouncementReceipt]
 AuditToolResult = ToolResult[AuditAck]
 LabToolResult = ToolResult[LabReport]
 StatusToolResult = ToolResult[StatusSnapshot]
+InventoryToolResult = ToolResult[InventorySnapshot]
+BatchTraceToolResult = ToolResult[BatchTraceResult]
