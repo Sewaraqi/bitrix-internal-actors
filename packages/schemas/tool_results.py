@@ -13,7 +13,7 @@ from enum import Enum
 
 from pydantic import Field
 
-from mcp_core import ToolResult
+from packages.mcp_core import ToolResult
 
 from .base import SchemaModel, utcnow
 

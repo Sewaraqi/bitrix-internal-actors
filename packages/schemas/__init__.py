@@ -1,11 +1,24 @@
-"""Shared Pydantic schemas for the internal-org agents (Sprint 2).
+"""Shared Pydantic schemas for the internal-org agents.
 
-Single import surface for the domain vocabulary every service speaks: crises,
-evidence, risk, actions, approvals, and tool-result payloads. Built on
-``mcp_core`` (for the result envelope) but otherwise dependency-light.
+This package is the single import surface for the domain vocabulary shared by
+the COO, CEO, Audit, Employee, Internal Chat, and Staff Portal services.
+
+It contains data contracts only. Runtime behavior, persistence, MCP calls,
+state collection, and orchestration belong to their respective infrastructure
+and service packages.
 
 Layering (low -> high):
-    base -> crisis / evidence / actions -> risk / approval / tool_results
+    base
+        -> crisis / evidence / actions / world_state
+        -> snapshot / incident / risk / approval / tool_results
+
+Dependency rules:
+- ``base`` imports no sibling schema modules.
+- ``world_state`` depends only on ``base``.
+- ``snapshot`` depends on ``base`` and ``world_state``.
+- ``incident`` depends only on ``base``.
+- Runtime packages may import schemas, but schemas must never import runtime
+  packages such as ``packages.worldstate`` or COO service modules.
 """
 
 from __future__ import annotations
@@ -45,7 +58,15 @@ from .evidence import (
     Provenance,
     ProvenanceStep,
 )
+from .incident import IncidentState, IncidentWorkflowStage
 from .risk import RiskAssessment, RiskCategory, RiskFactor
+from .snapshot import (
+    MissingSource,
+    SnapshotConflict,
+    SnapshotSourceVersion,
+    SnapshotStatus,
+    WorldSnapshot,
+)
 from .tool_results import (
     AnnouncementReceipt,
     AuditAck,
@@ -62,6 +83,16 @@ from .tool_results import (
     PortalToolResult,
     StatusSnapshot,
     StatusToolResult,
+)
+from .world_state import (
+    InventoryItem,
+    OperationalFact,
+    ProductionLineStatus,
+    SourceHealth,
+    SourceMetadata,
+    SystemAvailability,
+    WorldStateFragment,
+    WorldStatePayload,
 )
 
 __all__ = [
@@ -87,6 +118,24 @@ __all__ = [
     "EvidenceType",
     "Provenance",
     "ProvenanceStep",
+    # incident
+    "IncidentState",
+    "IncidentWorkflowStage",
+    # world state
+    "SourceHealth",
+    "SourceMetadata",
+    "ProductionLineStatus",
+    "InventoryItem",
+    "SystemAvailability",
+    "OperationalFact",
+    "WorldStateFragment",
+    "WorldStatePayload",
+    # snapshot
+    "SnapshotStatus",
+    "MissingSource",
+    "SnapshotSourceVersion",
+    "SnapshotConflict",
+    "WorldSnapshot",
     # risk
     "RiskAssessment",
     "RiskFactor",
@@ -105,7 +154,7 @@ __all__ = [
     "ApprovalOption",
     "ApprovalStatus",
     "Urgency",
-    # tool_results
+    # tool results
     "MessageReceipt",
     "AnnouncementReceipt",
     "AuditAck",
