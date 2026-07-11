@@ -82,22 +82,18 @@ class SnapshotEngine:
         for collector_name, fragment, error in results:
             if fragment is not None:
                 fragments.append(fragment)
-            else:
-                # חילוץ הודעת השגיאה בצורה בטוחה שתמנע מחרוזת ריקה (Pydantic Contract Validation)
-                error_msg = str(error).strip() if error else ""
-                if not error_msg:
-                    if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
-                        error_msg = "collector execution timed out"
-                    else:
-                        error_msg = "unknown collector failure"
+                continue
 
-                missing_sources.append(
-                    MissingSource(
-                        source=collector_name,
-                        reason=error_msg,
-                        error_code=type(error).__name__ if error else None,
-                    )
+            # קריאה למתודת הנירמול החדשה והנקייה
+            error_code, reason = self._describe_collector_error(error)
+
+            missing_sources.append(
+                MissingSource(
+                    source=collector_name,
+                    reason=reason,
+                    error_code=error_code,
                 )
+            )
 
         (
             production_lines,
@@ -160,13 +156,9 @@ class SnapshotEngine:
         )
 
     async def _collect_one(
-        self,
-        collector: WorldStateCollector,
-    ) -> tuple[
-        str,
-        WorldStateFragment | None,
-        BaseException | None,
-    ]:
+        self, collector: WorldStateCollector
+    ) -> tuple[str, WorldStateFragment | None, Exception | None]: # 👈 תוקן מ-BaseException ל-Exception
+        """ביצוע הפנייה המבודדת עם הגנת גבולות זמן (Timeout Boundary)."""
         try:
             fragment = await asyncio.wait_for(
                 collector.collect(),
@@ -174,11 +166,27 @@ class SnapshotEngine:
             )
             return collector.name, fragment, None
         except asyncio.CancelledError:
-            # ביטול של ה-Runtime ממשיך כלפי מעלה ואינו נבלע
             raise
-        except Exception as error:
-            # תקלה רגילה של מקור מידע הופכת ל-MissingSource
+        except Exception as error: # 👈 תופס רק Exception, לכן ה-Type Hint תוקן בהתאם
             return collector.name, None, error
+
+    @staticmethod
+    def _describe_collector_error(error: Exception | None) -> tuple[str, str]:
+        """Normalize collector failures into stable audit metadata.
+
+        Some exceptions, especially timeout exceptions, have an empty textual
+        representation. Every missing source must still receive a deterministic
+        error code and a non-empty reason.
+        """
+        if error is None:
+            return ("UNKNOWN_COLLECTOR_FAILURE", "unknown collector failure")
+
+        if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
+            return ("COLLECTOR_TIMEOUT", "collector exceeded its configured timeout")
+
+        # שימוש בשם המחלקה כגיבוי למניעת מחרוזת ריקה
+        reason = str(error).strip() or type(error).__name__
+        return type(error).__name__, reason
 
     @staticmethod
     def _derive_status(

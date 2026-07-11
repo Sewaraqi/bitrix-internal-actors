@@ -118,7 +118,6 @@ class COOWorkflowState(SchemaModel):
     current_step: WorkflowStep = WorkflowStep.INTAKE
     selected_playbook_id: str | None = None
 
-    planning_iteration: int = Field(default=0, ge=0)
     plan_version: int = Field(default=0, ge=0)
 
     selected_tools: tuple[str, ...] = Field(default_factory=tuple)
