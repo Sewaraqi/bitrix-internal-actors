@@ -35,6 +35,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, set[str]] = {
         "production:read",
         "inventory:read",
         "batch:read",
+        "chat:read",
         "chat:write",
         "portal:write",
         "audit:write",
@@ -44,13 +45,14 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, set[str]] = {
         "production:read",
         "inventory:read",
         "batch:read",
+        "chat:read",
         "chat:write",
         "portal:write",
         "audit:write",
         "recall:write",
         "regulator:write",
     },
-    "employee": {"chat:write"},
+    "employee": {"chat:read", "chat:write"},
     "system": set(),
 }
 
