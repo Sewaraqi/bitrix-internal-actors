@@ -1,0 +1,6 @@
+{
+  "extraPaths": ["packages", "services/coo_agent"],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "warning"
+}

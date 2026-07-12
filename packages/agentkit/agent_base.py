@@ -2,13 +2,18 @@ from abc import ABC, abstractmethod
 
 
 class AgentBase(ABC):
-    @abstractmethod
-    def chat(self, user_input: str) -> str:
-        ...
+    """Common interface for every agent.
+
+    Standardizing on `chat()` + `reset()` lets coordinators, dispatchers, and the
+    evaluation harness drive any agent without knowing its internals. The optional
+    `history` carries working memory (recent turns) into a single reasoning cycle.
+    """
 
     @abstractmethod
-    def reset(self) -> None:
-        ...
+    def chat(self, user_input: str, history: list[dict] | None = None) -> str: ...
+
+    @abstractmethod
+    def reset(self) -> None: ...
 
     def __enter__(self) -> "AgentBase":
         return self
