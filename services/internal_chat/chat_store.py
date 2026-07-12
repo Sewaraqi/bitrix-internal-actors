@@ -144,6 +144,20 @@ def add_member(channel_id: str, agent_id: str, role: str = "member") -> None:
         conn.commit()
 
 
+def get_members(channel_id: str) -> list[dict]:
+    """Everyone in a channel (agent_id, role, joined_at), join order.
+
+    Used by the mcp_core send tool to report `delivered_to`; agents otherwise
+    authorize by `is_member`."""
+    with _connection() as conn:
+        rows = conn.execute(
+            "SELECT agent_id, role, joined_at FROM memberships "
+            "WHERE channel_id = ? ORDER BY joined_at",
+            (channel_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def list_channels(agent_id: str) -> list[dict]:
     """Channels this agent belongs to (role-authorized projection, §2.3)."""
     with _connection() as conn:

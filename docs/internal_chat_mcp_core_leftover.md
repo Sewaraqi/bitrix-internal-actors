@@ -1,6 +1,21 @@
-# Internal Chat — `mcp_core` Alignment (LEFTOVER / deferred)
+# Internal Chat — `mcp_core` Alignment (DONE 2026-07)
 
-> **Status:** NOT started. Blocked on two things (below). This file records
+> **Status:** ✅ SHIPPED. Both blockers cleared (COO-Agent merged into
+> `internal-chat-inprocess`, `mcp_core`/`schemas` now present), so the adapter was
+> built as described below. It lives in `services/internal_chat/mcp/chat_tools.py`:
+> `SendChatMessageTool` (`chat.send_message`, WRITE → `ToolResult[MessageReceipt]`)
+> and `ReadChannelTool` (`chat.read_channel`, READ → `ToolResult[ChannelHistory]`),
+> plus `build_chat_client()`. A `ChannelHistory`/`ChatMessage` schema was added to
+> `packages/schemas`, and `chat_store.get_members()` backs `delivered_to`.
+> `chat_store` and the existing `agentkit` tools/employee client are unchanged.
+> Tests: `services/internal_chat/tests/test_mcp_chat_tools.py`.
+>
+> **Still on the COO side (not ours):** actually registering this real tool in the
+> COO's registry in place of the `chat.send_message` mock in
+> `services/coo_agent/app/tools/mcp_clients.py`. The names match, so it's a one-line
+> swap for that team. The historical build notes below are retained for reference.
+
+> **(Original status)** NOT started. Blocked on two things (below). This file records
 > exactly what to build so it can be picked up cleanly once unblocked. Do not
 > build the adapter before both blockers clear, or it will target a contract
 > that may still change.

@@ -98,6 +98,40 @@ Key functions: `create_channel`, `add_member`, `is_member`, `list_channels`,
 > reads across *all* channels. Agents must not use it; they read only channels
 > they belong to.
 
+### C. As a shared-contract agent (COO / CEO) — use the mcp_core client
+
+Agents that speak the shared `mcp_core` tool contract don't touch `chat_store` or
+the `agentkit` tools at all. They get a ready `MCPClient` and call two tools. This
+is the whole cross-agent integration surface — internal chat owns it; callers just
+walk through the door.
+
+```python
+from services.internal_chat.mcp import build_chat_client
+from mcp_core import ToolContext
+
+chat = build_chat_client()                       # an MCPClient over the real store
+ctx = ToolContext(caller_id="COO-1", caller_role="coo")
+
+# WRITE — identity comes from ctx, NOT an argument. Returns ToolResult[MessageReceipt].
+receipt = await chat.call_tool("chat.send_message",
+                               {"channel": cid, "body": "Line A halted @EMP-QA-17"}, ctx)
+
+# READ — ToolResult[ChannelHistory]; pass `since` for polling.
+history = await chat.call_tool("chat.read_channel", {"channel": cid}, ctx)
+```
+
+| Tool | Side effect | Permission | Returns |
+|------|-------------|------------|---------|
+| `chat.send_message` | WRITE | `chat:write` | `ToolResult[MessageReceipt]` |
+| `chat.read_channel` | READ  | `chat:read`  | `ToolResult[ChannelHistory]` |
+
+- Membership authorizes every call; a non-member gets `ToolResult.failure` with
+  `ErrorCode.UNAUTHORIZED` — never an exception across the tool boundary.
+- `chat.send_message` matches the COO's placeholder tool name, so swapping the
+  mock for this real tool is a one-line registry change on the caller's side.
+- Payload types live in `packages/schemas` (`MessageReceipt`, `ChannelHistory`,
+  `ChatMessage`). Code: `services/internal_chat/mcp/chat_tools.py`.
+
 ---
 
 ## Configuration
