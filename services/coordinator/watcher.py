@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from services.coordinator import activation_store
+from services.coordinator import activation_store, cursor_store
 from services.coordinator.events import ActivationEvent
 from services.coordinator.rules import route
 from services.internal_chat import chat_store
@@ -24,13 +24,17 @@ Activate = Callable[[str, ActivationEvent], None]
 
 
 class Coordinator:
-    def __init__(self, activate: Activate) -> None:
+    def __init__(self, activate: Activate, *, cursor_name: str = "chat") -> None:
         self._activate = activate
-        self._cursor: str | None = None      # global created_at cursor over chat
+        self._cursor_name = cursor_name
+        # Load the persisted cursor so a restart resumes where we left off instead
+        # of re-reading all of history and re-activating every past mention.
+        self._cursor: str | None = cursor_store.get_cursor(cursor_name)
 
     def poll_once(self) -> list[tuple[str, ActivationEvent]]:
         """Pick up chat messages posted since the last poll and activate agents.
-        Idempotent across calls: the cursor advances so no message fires twice."""
+        Idempotent across calls AND across restarts: the cursor advances and is
+        persisted, so no message fires twice."""
         fired: list[tuple[str, ActivationEvent]] = []
         for m in chat_store.all_messages_since(self._cursor):
             event = ActivationEvent(
@@ -47,6 +51,7 @@ class Coordinator:
             )
             fired.extend(self._dispatch(event))
             self._cursor = m["created_at"]
+            cursor_store.set_cursor(self._cursor, self._cursor_name)   # durable: survives restart
         return fired
 
     def submit(self, event: ActivationEvent) -> list[tuple[str, ActivationEvent]]:

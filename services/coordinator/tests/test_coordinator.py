@@ -44,6 +44,27 @@ def test_poll_is_incremental_no_duplicate_activation(dbs):
     assert len(coord.poll_once()) == 1              # only the new message fires
 
 
+def test_cursor_persists_across_restart(dbs):
+    """A fresh Coordinator (simulating a process restart) resumes from the durable
+    cursor instead of re-reading history and re-activating every past mention."""
+    cid = chat_store.create_channel("group", "x", ["EMP-QA-17"], creator="COO-1")
+    chat_store.post(cid, "EMP-QA-17", "first @COO-1")
+
+    woken_a: list[str] = []
+    assert len(Coordinator(activate=lambda a, ev: woken_a.append(a)).poll_once()) == 1
+    assert woken_a == ["COO-1"]
+
+    # Brand-new instance = restart. Its cursor is loaded from disk, not reset.
+    woken_b: list[str] = []
+    assert Coordinator(activate=lambda a, ev: woken_b.append(a)).poll_once() == []
+    assert woken_b == []                                # no duplicate wake-up storm
+
+    # A genuinely new message still fires for the restarted coordinator.
+    chat_store.post(cid, "EMP-QA-17", "second @COO-1")
+    assert len(Coordinator(activate=lambda a, ev: woken_b.append(a)).poll_once()) == 1
+    assert woken_b == ["COO-1"]
+
+
 def test_own_mention_does_not_wake_sender(dbs):
     cid = chat_store.create_channel("group", "x", ["EMP-QA-17", "COO-1"], creator="COO-1")
     chat_store.post(cid, "EMP-QA-17", "note @EMP-QA-17 and @COO-1")
