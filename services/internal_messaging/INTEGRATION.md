@@ -39,10 +39,10 @@ Permissions:
 ## Running it
 
 ```bash
-# dev (from repo root)
+# dev, zero infra (SQLite, no cache, no bus)
 CHAT_DB_PATH=./data/chat.db python -m uvicorn services.internal_messaging.app.main:app --port 8085
 
-# or Docker (compose service `internal-messaging`, publishes events to Redis)
+# full production stack — Postgres + Redis + Kafka, all wired
 docker compose up internal-messaging
 ```
 
