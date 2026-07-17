@@ -1,5 +1,15 @@
 # Internal Messaging System (Internal Chat) — Service Design
 
+> **⚠️ Implementation update — superseded in part (full stack landed).** This is the
+> original clean-room design. Since it was written, the **production stack was built**
+> (KB §2.3): the service now runs on **PostgreSQL** (durable state), **Redis** (active
+> state — channel-roster cache + per-agent unread counters), and **Kafka** (events —
+> `chat.message_posted`, one topic keyed by channel), all **pluggable** behind the
+> zero-infra SQLite / no-cache / no-bus defaults described here. Consequently the
+> "own SQLite" (§6), "not Kafka" (§8 D1, §12, §14) notes below reflect the **initial
+> MVP choice, not the current implementation**. For the live backends, env matrix, and
+> integration recipes see [`services/internal_messaging/INTEGRATION.md`](../services/internal_messaging/INTEGRATION.md).
+
 > **Clean-room design.** Grounded **only** on three inputs, by request:
 > 1. the **COO agent** contract on the `COO-Agent` branch (`packages/mcp_core`, `packages/schemas`,
 >    `services/coo_agent/app/tools/mcp_clients.py`, `docs/mcp_contracts.md`);
