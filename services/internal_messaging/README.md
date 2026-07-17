@@ -16,7 +16,8 @@ social-network surface pattern. It reuses **no** prior internal-chat code.
 | P2 | MCP `chat.*` tools (`mcp_core.BaseTool`) — matches COO's `chat.send_message` | ✅ |
 | P3 | REST face + **employee agentkit adapter** (`services/employee/tools/internal_messaging_adapter.py`) | ✅ |
 | P4 | event bus: `BusPublisher` fans `chat.message_posted` to per-recipient Redis Streams (`chat.inbox.<agent>`) + a global stream; `InMemoryBus` for tests | ✅ |
-| P5 | `Dockerfile` + compose service (`internal-messaging`, on Redis); `NtpClock` world-clock seam (`NTP_URL`) | ✅ |
+| P5 | `Dockerfile` + compose service (`internal-messaging`); `NtpClock` world-clock seam (`NTP_URL`) | ✅ |
+| P6 | full production stack (KB §2.3): **PostgreSQL** durable state (`PostgresStore`, seq from a shared DB sequence), **Redis** active state (roster cache + unread counters), **Kafka** events (`KafkaPublisher`, channel-keyed topic) — all pluggable behind zero-infra defaults | ✅ |
 
 > P4/P5 verified by tests + `docker-compose config`. Image build not run here (no Docker in the dev
 > sandbox); the app is confirmed serving under uvicorn via the FastAPI TestClient.
@@ -44,13 +45,27 @@ tests/       store · service (isolation/trust) · mcp · rest · employee adapt
 dict inside the `ToolResult` envelope — callers may revalidate with the schema (e.g. `MessageReceipt`)
 for typed access.
 
+## Backends (pluggable, chosen by env)
+
+| Concern | Env | Local default | Production |
+|---|---|---|---|
+| Durable state | `CHAT_STORE` | `sqlite` | `postgres` (`PostgresStore`, `CHAT_DB_URL`) |
+| Active state | `CHAT_CACHE` | `none` | `redis` (roster cache + unread counters) |
+| Events | `CHAT_BUS` | `none` | `kafka` (`chat.message_posted`, channel-keyed) |
+
+Defaults are the zero-infra path so the test suite runs with nothing running; drivers
+(`psycopg`, `redis`, `confluent_kafka`) are imported lazily only when their backend is
+selected. Full env matrix + integration recipes: [`INTEGRATION.md`](INTEGRATION.md).
+
 ## Run
 
 ```bash
-# tests
+# tests (SQLite + fakes, no infra)
 .venv/Scripts/python.exe -m pytest services/internal_messaging/tests -q
-# serve REST (dev)
-.venv/Scripts/python.exe -m uvicorn services.internal_messaging.app.main:app --port 8080
+# serve REST + MCP (dev, SQLite)
+.venv/Scripts/python.exe -m uvicorn services.internal_messaging.app.main:app --port 8085
+# full stack (Postgres + Redis + Kafka)
+docker compose up internal-messaging
 ```
 
 `CHAT_DB_PATH` overrides the SQLite location. For a replayable run, build the service with

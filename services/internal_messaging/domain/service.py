@@ -24,7 +24,8 @@ from packages.schemas.tool_results import (
     MessageReceipt,
 )
 from services.internal_messaging.domain.models import ChannelType, trust_label_for
-from services.internal_messaging.domain.store import Store
+from services.internal_messaging.domain.store_base import StoreProtocol
+from services.internal_messaging.integration.cache import Cache, NullCache
 from services.internal_messaging.integration.events import ChatMessagePosted, NullPublisher, Publisher
 from services.internal_messaging.integration.identity import Registry
 
@@ -35,13 +36,24 @@ _VALID_SOURCES = {"internal", "external", "anonymous"}
 class InternalMessagingService:
     def __init__(
         self,
-        store: Store,
+        store: StoreProtocol,
         registry: Registry,
         publisher: Publisher | None = None,
+        cache: Cache | None = None,
     ) -> None:
         self._store = store
         self._registry = registry
         self._publisher = publisher or NullPublisher()
+        self._cache = cache or NullCache()
+
+    def _members(self, channel: str) -> list[str]:
+        """Channel roster, read-through the active-state cache (store is truth)."""
+        cached = self._cache.get_members(channel)
+        if cached is not None:
+            return cached
+        members = self._store.members(channel)
+        self._cache.set_members(channel, members)
+        return members
 
     @property
     def registry(self) -> Registry:
@@ -127,6 +139,7 @@ class InternalMessagingService:
                 details={"caller": caller_id, "channel": channel},
             )
         self._store.add_member(channel, agent_id, role)
+        self._cache.invalidate_members(channel)   # roster changed
         return MembershipAck(channel=channel, agent_id=agent_id, role=role)
 
     def list_channels(self, caller_id: str) -> ChannelList:
@@ -177,7 +190,10 @@ class InternalMessagingService:
             mentions=mentions,
             correlation_id=ch["correlation_id"],
         )
-        recipients = self._store.members(channel)   # authoritative delivered_to
+        recipients = self._members(channel)          # authoritative delivered_to (cached)
+        for agent_id in recipients:                   # active-state: track unread per recipient
+            if agent_id != caller_id:
+                self._cache.bump_unread(agent_id, channel)
 
         self._publisher.publish(
             ChatMessagePosted(
@@ -218,7 +234,14 @@ class InternalMessagingService:
             for r in rows
         ]
         next_cursor = messages[-1].seq if messages else since
+        self._cache.reset_unread(caller_id, channel)   # caller has now seen this channel
         return ChannelHistory(channel=channel, messages=messages, next_cursor=next_cursor)
+
+    def unread(self, caller_id: str) -> dict[str, int]:
+        """Active-state read: this agent's unread count per channel (from the cache;
+        empty when no cache is configured)."""
+        self._require_permission(caller_id, "chat:read")
+        return self._cache.unread(caller_id)
 
     def all_messages_since(self, caller_id: str, since: int = 0) -> list[dict]:
         """SYSTEM read: the cross-channel activation firehose the Director / coordinator

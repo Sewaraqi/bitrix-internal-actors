@@ -124,3 +124,39 @@ class BusPublisher:
             self._bus.publish(f"{_INBOX_PREFIX}{agent_id}", payload)
         # A global stream for the Director / audit / replay (not agent-readable).
         self._bus.publish(_STREAM, payload)
+
+
+class KafkaPublisher:
+    """Publish `chat.message_posted` to a **Kafka** topic — a durable, partitioned,
+    replayable event log (KB §2.3/§2.4).
+
+    Unlike the per-subject `BusPublisher`, Kafka uses one topic with the **channel
+    as the message key**, so all events for a channel land on one partition and stay
+    ordered. `recipients` travels in the payload, so a per-agent consumer can still
+    filter to its own inbox (and the Director sees the whole ordered log for replay).
+
+    The producer (`confluent_kafka`) is created lazily so importing this module
+    never requires the driver or a running broker.
+    """
+
+    def __init__(self, brokers: str, topic: str = _STREAM) -> None:
+        self._brokers = brokers
+        self._topic = topic
+        self._producer = None
+
+    def _prod(self):
+        if self._producer is None:
+            from confluent_kafka import Producer  # lazy
+
+            self._producer = Producer({"bootstrap.servers": self._brokers})
+        return self._producer
+
+    def publish(self, event: ChatMessagePosted) -> None:
+        p = self._prod()
+        p.produce(
+            self._topic,
+            key=event.channel.encode(),          # per-channel ordering
+            value=json.dumps(event.to_payload()).encode(),
+        )
+        p.poll(0)                                 # serve delivery callbacks
+        p.flush(5)                                # ensure it lands (sim scale)

@@ -118,6 +118,11 @@ def build_router(service: InternalMessagingService) -> APIRouter:
         next_cursor = rows[-1]["seq"] if rows else since
         return _ok({"messages": rows, "next_cursor": next_cursor})
 
+    @router.get("/unread")
+    def unread(caller: str = Depends(_caller_id)) -> JSONResponse:
+        # Active-state read (Redis-backed): unread count per channel for this agent.
+        return _ok({"unread": service.unread(caller_id=caller)})
+
     return router
 
 
