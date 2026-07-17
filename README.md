@@ -15,7 +15,7 @@ audit trail researchers replay.
 |-----------|------|
 | **COO agent** (`services/coo`) | Assesses operational impact, manages continuity, escalates beyond its authority, sends structured handoffs to the CEO. |
 | **Employee agents** (`services/employees`) | Workforce personas (QA, production, plant manager, concerned, whistleblower). Report issues, escalate concerns. |
-| **Internal Chat** (`services/internal_chat`) | Internal Messaging System — direct/group chat, announcements, crisis coordination. |
+| **Internal Messaging** (`services/internal_messaging`) | Internal Messaging System — direct/group/incident chat + cross-channel activation firehose. REST `/api/*` + MCP `/mcp/chat`. |
 | **Staff Portal** (`services/staff_portal`) | Employee Portal — announcements, morale/feedback indicators, directory. |
 | **Audit** (`services/audit`) | Immutable event log + deterministic replay for reproducibility. |
 
@@ -41,7 +41,7 @@ cp .env.example .env            # fill in NIM endpoint, DB, broker URLs
 
 ```text
 packages/   shared libraries (schemas, eventbus, worldstate, llm, memory, authz, agentkit, common)
-services/   coo, employees, internal_chat, staff_portal, audit
+services/   coo_agent, employee, internal_messaging, coordinator, staff_portal, audit
 docs/       architecture, agent-profiles, api, JIRA_BACKLOG.md
 ```
 

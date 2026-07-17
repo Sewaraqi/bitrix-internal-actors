@@ -1,0 +1,6 @@
+# Runtime deps for the Internal Messaging System image (pinned to the monorepo).
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+pydantic==2.9.2
+httpx==0.27.2
+redis==5.1.1
