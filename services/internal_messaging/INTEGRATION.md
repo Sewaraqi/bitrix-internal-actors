@@ -55,15 +55,26 @@ CHAT_DB_PATH=./data/chat.db python -m services.internal_messaging.bootstrap
 
 Health check: `GET /health` → `{"status":"ok"}`.
 
-### Configuration (environment variables)
+### Backends (KB §2.3) — pluggable, chosen by env
 
-| Var | Default | Meaning |
-|---|---|---|
-| `CHAT_DB_PATH` | `…/data/chat.db` | SQLite location |
-| `CHAT_PORT` | `8080` | port (also pass `--port` to uvicorn) |
-| `CHAT_BUS` | `none` | `redis` to publish `chat.message_posted` to Redis Streams |
-| `CHAT_REDIS_URL` | `redis://localhost:6379/0` | used when `CHAT_BUS=redis` |
-| `NTP_URL` | *(unset)* | shared world clock; unset → local wall clock |
+Every backend has a **zero-infra default** (SQLite, no cache, no bus) so tests and
+local dev need nothing running. The Docker deployment turns on the full stack:
+
+| Concern | Env | Default (local) | Production (compose) |
+|---|---|---|---|
+| **Durable state** | `CHAT_STORE` | `sqlite` (`CHAT_DB_PATH`) | `postgres` (`CHAT_DB_URL`) |
+| **Active state** | `CHAT_CACHE` | `none` | `redis` (`CHAT_REDIS_URL`) |
+| **Events** | `CHAT_BUS` | `none` | `kafka` (`CHAT_KAFKA_BROKERS`, `CHAT_KAFKA_TOPIC`) |
+
+Other: `CHAT_PORT` (default `8080`), `NTP_URL` (unset → local wall clock).
+
+- **PostgreSQL** holds channels/memberships/messages; the append-only `messages`
+  table is the durable, ordered event log (`seq` from a shared DB sequence).
+- **Redis** holds active state: the channel-roster read-through cache and per-agent
+  unread counters (derived; losing it is harmless).
+- **Kafka** carries `chat.message_posted` — one topic, keyed by channel (per-channel
+  ordering), payload includes `recipients` so a per-agent consumer filters its inbox
+  and the Director gets the whole replayable log.
 
 ---
 
@@ -99,6 +110,7 @@ Identity: `Authorization: Bearer <agent_id>`. All bodies/responses are JSON.
 | `POST /api/channels/{id}/messages` | `chat:write` + member | `{body, to?, source?}` | `MessageReceipt` |
 | `GET /api/channels/{id}/messages?since=<seq>` | `chat:read` + member | — | `ChannelHistory` |
 | `GET /api/messages?since=<seq>` | `chat:system` | — | cross-channel firehose |
+| `GET /api/unread` | `chat:read` | — | `{channel: count}` (active state) |
 
 `type` ∈ `direct` (exactly 2 members) · `group` · `incident` (carries `correlation_id`).
 `since` is the monotonic **`seq`** cursor (an integer), not a timestamp — pass back the
@@ -162,11 +174,14 @@ The service **emits one event per message**; it does **not** decide who reacts. 
 to consume:
 
 1. **Poll** `GET /api/messages?since=<seq>` (or per-channel `?since=`). Works with no infra.
-2. **Subscribe** (when `CHAT_BUS=redis`): each message is published to a global stream and
-   to per-recipient subjects `chat.inbox.<agent_id>`, so an agent only ever receives events
-   for channels it's in. Event shape (`chat.message_posted`): `channel`, `messageId`,
-   `seq`, `mentions`, `trustLabel`, `correlationId`, `recipients`. **The body is not in the
-   event** — follow `messageId` back via a read, so trust handling stays in one place.
+2. **Subscribe to Kafka** (`CHAT_BUS=kafka`, the production default): each message is
+   produced to the `chat.message_posted` topic, **keyed by channel** so a channel's events
+   stay ordered on one partition. The payload carries `recipients`, so a per-agent consumer
+   filters to its own inbox and the Director consumes the whole ordered, replayable log.
+   (A Redis Streams transport — `CHAT_BUS=redis`, per-recipient `chat.inbox.<agent_id>`
+   subjects — is also available for lighter setups.) Event fields: `channel`, `message_id`,
+   `seq`, `mentions`, `trust_label`, `correlation_id`, `recipients`. **The body is not in the
+   event** — follow `message_id` back via a read, so trust handling stays in one place.
 
 ---
 

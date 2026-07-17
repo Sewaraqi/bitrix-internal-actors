@@ -59,23 +59,34 @@ services:
       retries: 10
 
   # Internal Messaging System (Internal Chat) — a standalone business-system
-  # surface agents talk through (REST + MCP). Publishes chat.message_posted to
-  # Redis Streams for the activation layer/Director to consume.
+  # surface agents talk through (REST + MCP). Full production stack:
+  #   durable state -> PostgreSQL   active state -> Redis   events -> Kafka
   internal-messaging:
     build:
       context: .
       dockerfile: services/internal_messaging/Dockerfile
     container_name: bia-internal-messaging
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     ports:
       - "8080:8080"
     environment:
       CHAT_PORT: 8080
-      CHAT_DB_PATH: /data/chat.db
-      CHAT_BUS: redis
+      # durable state (PostgreSQL)
+      CHAT_STORE: postgres
+      CHAT_DB_URL: postgresql://${POSTGRES_USER:-bitrix}:${POSTGRES_PASSWORD:-bitrix}@postgres:5432/${POSTGRES_DB:-bitrix_internal}
+      # active state (Redis)
+      CHAT_CACHE: redis
       CHAT_REDIS_URL: redis://redis:6379/0
+      # events (Kafka)
+      CHAT_BUS: kafka
+      CHAT_KAFKA_BROKERS: kafka:9092
+      CHAT_KAFKA_TOPIC: chat.message_posted
       # NTP_URL: http://time-service:9000/now   # set when the world clock lands
     volumes:
       - chatdata:/data

@@ -17,7 +17,11 @@ from services.internal_messaging.integration.clock import Clock
 from services.internal_messaging.integration.ids import IdFactory
 
 
-class Store:
+class SqliteStore:
+    """SQLite backend — deterministic tests, local dev, and reproducible replay
+    (seq/ids come from the injected `IdFactory`). See `PostgresStore` for the
+    durable production backend."""
+
     def __init__(self, db_path: str | Path, clock: Clock, ids: IdFactory) -> None:
         self._db_path = str(db_path)
         self._clock = clock
@@ -225,3 +229,7 @@ class Store:
         d = dict(row)
         d["mentions"] = json.loads(d["mentions"])
         return d
+
+
+# Back-compat alias: existing callers/tests build `Store(db_path, clock, ids)`.
+Store = SqliteStore

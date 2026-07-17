@@ -3,4 +3,10 @@ fastapi==0.115.0
 uvicorn[standard]==0.30.6
 pydantic==2.9.2
 httpx==0.27.2
+# durable state (CHAT_STORE=postgres)
+psycopg[binary]==3.2.3
+psycopg-pool==3.2.3
+# active state (CHAT_CACHE=redis) + Redis Streams bus
 redis==5.1.1
+# events (CHAT_BUS=kafka)
+confluent-kafka==2.5.3
