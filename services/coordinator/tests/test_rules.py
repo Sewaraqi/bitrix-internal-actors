@@ -5,7 +5,7 @@ from services.coordinator.rules import route
 
 def _chat(mentions, sender="EMP-QA-17"):
     return ActivationEvent(
-        kind="CHAT_MESSAGE", source="internal_chat", actor_id=sender, mentions=mentions
+        kind="CHAT_MESSAGE", source="internal_messaging", actor_id=sender, mentions=mentions
     )
 
 

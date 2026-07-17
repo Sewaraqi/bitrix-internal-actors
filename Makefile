@@ -9,7 +9,7 @@ endif
 
 .DEFAULT_GOAL := help
 .PHONY: help install sync infra-up infra-down migrate \
-        run-coo run-employees run-internal-chat run-staff-portal run-audit \
+        run-coo run-employees run-internal-messaging run-staff-portal run-audit \
         test lint format typecheck check clean
 
 help:  ## Show this help
@@ -39,8 +39,8 @@ run-coo:  ## Run the COO agent service
 run-employees:  ## Run the employee agents service
 	uv run uvicorn services.employees.app.main:app --reload --port 8002
 
-run-internal-chat:  ## Run the Internal Chat service
-	uv run uvicorn services.internal_chat.app.main:app --reload --port 8003
+run-internal-messaging:  ## Run the Internal Messaging service
+	uv run uvicorn services.internal_messaging.app.main:app --reload --port 8085
 
 run-staff-portal:  ## Run the Staff Portal service
 	uv run uvicorn services.staff_portal.app.main:app --reload --port 8004

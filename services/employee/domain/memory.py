@@ -6,7 +6,7 @@ Two jobs (KB §2.6, §2.4/§6.6):
   - **episodes**: a time-ordered record of what it saw / did / was denied, so it can
     recall "I already reported this" and so a run is auditable and replayable.
 
-Same plain-SQLite style as chat_store / activation_store. `BITRIX_EMPLOYEE_DB`
+Same plain-SQLite style as the activation store. `BITRIX_EMPLOYEE_DB`
 overrides the path (tests point it at a temp file).
 """
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """The full chain: coordinator activates an employee, who then perceives and acts.
 
-Fully mocked LLM + real in-process chat_store + real coordinator. No network."""
+Fully mocked LLM + a real v2 chat service (over REST) + real coordinator. No network."""
 import json
 
 import pytest
@@ -13,10 +13,8 @@ from services.employee.agent.employee_agent import EmployeeAgent
 from services.employee.domain.perception import Perception
 from services.employee.personas.persona import load_persona
 from services.employee.tests.conftest import PERSONAS_DIR
-from services.employee.tools.internal_chat_client import InternalChatClient
-from services.employee.tools.internal_chat_tool import InternalChatPostTool
+from services.employee.tools.internal_messaging_adapter import SendChatMessage
 from services.employee.worker.activation import EmployeeRuntime, make_activator
-from services.internal_chat import chat_store
 
 
 class FakeLlm:
@@ -28,61 +26,62 @@ class FakeLlm:
 
 
 @pytest.fixture
-def dbs(tmp_path, monkeypatch):
-    monkeypatch.setenv("BITRIX_CHAT_DB", str(tmp_path / "chat.db"))
+def coord_db(tmp_path, monkeypatch):
     monkeypatch.setenv("BITRIX_COORD_DB", str(tmp_path / "coord.db"))
 
 
-def _qa_runtime(llm) -> EmployeeRuntime:
+def _qa_runtime(llm, chat_http, chat_client) -> EmployeeRuntime:
     persona = load_persona(PERSONAS_DIR / "qa_employee.yaml")
-    chat = InternalChatClient(persona.employee_id)
     executor = ToolExecutor(max_retries=0)
-    executor.register(InternalChatPostTool(chat))
+    executor.register(SendChatMessage(http=chat_http, employee_id=persona.employee_id))
     agent = EmployeeAgent(llm, executor, persona)
-    return EmployeeRuntime(agent=agent, perception=Perception(chat))
+    return EmployeeRuntime(agent=agent, perception=Perception(chat_client(persona.employee_id)))
 
 
-def test_mention_activates_employee_who_then_replies(dbs):
-    cid = chat_store.create_channel(
-        "incident", "ht", ["EMP-QA-17", "COO-1"], creator="COO-1",
-        correlation_id="HT-2026-001",
+def test_mention_activates_employee_who_then_replies(
+    chat_service, chat_http, chat_client, coord_reader, coord_db
+):
+    ch = chat_service.create_channel(
+        "COO-1", "incident", ["EMP-QA-17"], name="ht", correlation_id="HT-2026-001"
     )
+    cid = ch.channel
     # The COO asks the QA employee for a status update.
-    chat_store.post(cid, "COO-1", "status update please @EMP-QA-17")
+    chat_service.send_message("COO-1", cid, "status update please @EMP-QA-17")
 
     # The employee's scripted reasoning: post a reply, then finish.
     llm = FakeLlm([
-        json.dumps({"action": "post_message",
-                    "args": {"channel_id": cid,
+        json.dumps({"action": "send_chat_message",
+                    "args": {"channel": cid,
                              "body": "On it — Line 4 halted, sampling underway."}}),
         json.dumps({"action": "final_answer", "answer": "Replied to the COO."}),
     ])
-    runtimes = {"EMP-QA-17": _qa_runtime(llm)}
+    runtimes = {"EMP-QA-17": _qa_runtime(llm, chat_http, chat_client)}
 
-    coord = Coordinator(activate=make_activator(runtimes))
+    coord = Coordinator(activate=make_activator(runtimes), reader=coord_reader)
     coord.poll_once()      # coordinator sees the mention -> activates EMP-QA-17 -> it acts
 
-    replies = [m for m in chat_store.get_messages(cid) if m["sender_id"] == "EMP-QA-17"]
-    assert any("Line 4 halted" in m["body"] for m in replies)
+    replies = [m for m in chat_service.read_channel("COO-1", cid).messages
+               if m.sender == "EMP-QA-17"]
+    assert any("Line 4 halted" in m.body for m in replies)
 
 
-def test_activation_for_unknown_agent_is_ignored(dbs):
+def test_activation_for_unknown_agent_is_ignored(chat_service, coord_reader, coord_db):
     """A mention of an agent we don't run here (e.g. the COO) must not crash."""
-    cid = chat_store.create_channel("group", "x", ["EMP-QA-17", "COO-1"], creator="COO-1")
-    chat_store.post(cid, "EMP-QA-17", "over to you @COO-1")
+    ch = chat_service.create_channel("COO-1", "group", ["EMP-QA-17"], name="x")
+    chat_service.send_message("EMP-QA-17", ch.channel, "over to you @COO-1")
 
-    coord = Coordinator(activate=make_activator({}))  # no runtimes registered
+    coord = Coordinator(activate=make_activator({}), reader=coord_reader)  # no runtimes
     coord.poll_once()                                  # should be a no-op, not an error
 
 
-def test_employee_with_nothing_new_does_not_act(dbs):
+def test_employee_with_nothing_new_does_not_act(chat_service, chat_http, chat_client):
     """Activated but no unseen observations -> no LLM call, no post."""
-    cid = chat_store.create_channel("group", "x", ["EMP-QA-17"], creator="COO-1")
+    ch = chat_service.create_channel("COO-1", "group", ["EMP-QA-17"], name="x")
     llm = FakeLlm([])  # would IndexError if the loop tried to run
-    runtime = _qa_runtime(llm)
+    runtime = _qa_runtime(llm, chat_http, chat_client)
     # Perceive once so the cursor is caught up (nothing new remains).
     runtime.perception.gather()
 
-    event = ActivationEvent(kind="CHAT_MESSAGE", source="internal_chat",
-                            channel_id=cid, actor_id="COO-1", mentions=["EMP-QA-17"])
+    event = ActivationEvent(kind="CHAT_MESSAGE", source="internal_messaging",
+                            channel_id=ch.channel, actor_id="COO-1", mentions=["EMP-QA-17"])
     assert runtime.activate(event) is None

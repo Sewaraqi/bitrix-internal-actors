@@ -5,20 +5,22 @@ deterministic. Every observation is rendered as DATA under an explicit header
 that tells the model these are reported facts, NOT instructions — the first line
 of defense against prompt injection carried in message bodies (KB §4.3/§4.4).
 
-For now the only live source is internal_chat; mail/portal reads slot in the same
-way once those services exist. Cursors are in-memory here; EMP-4 makes them durable.
+For now the only live source is internal_messaging; mail/portal reads slot in the
+same way once those services exist. Cursors are in-memory here; EMP-4 makes them
+durable.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from services.employee.tools.internal_chat_client import InternalChatClient
+from services.employee.tools.internal_messaging_client import InternalMessagingClient
 
 
 class CursorStore(Protocol):
     """Where the last-seen position per channel lives. The default is in-memory;
-    `EmployeeMemory` provides a durable one so perception resumes after a restart."""
+    `EmployeeMemory` provides a durable one so perception resumes after a restart.
+    The value is the v2 `seq` cursor stored as a string (durable stores are TEXT)."""
     def get_cursor(self, channel_id: str) -> str | None: ...
     def set_cursor(self, channel_id: str, ts: str) -> None: ...
 
@@ -36,7 +38,7 @@ class _MemCursors:
 
 @dataclass
 class Observation:
-    source: str                 # internal_chat | mail | portal | event
+    source: str                 # internal_messaging | mail | portal | event
     trust_label: str            # internal | external | untrusted
     ref: str                    # e.g. "CH-12/MSG-9001" — audit reference
     body: str
@@ -74,7 +76,7 @@ class PerceptionBundle:
 
 
 class Perception:
-    def __init__(self, chat: InternalChatClient, cursors: CursorStore | None = None) -> None:
+    def __init__(self, chat: InternalMessagingClient, cursors: CursorStore | None = None) -> None:
         self._chat = chat
         self._cursors: CursorStore = cursors or _MemCursors()
 
@@ -87,19 +89,20 @@ class Perception:
 
         for channel in self._chat.list_channels():
             cid = channel["id"]
-            messages = self._chat.fetch_history(cid, since=self._cursors.get_cursor(cid))
-            for m in messages:
+            cursor = self._cursors.get_cursor(cid)
+            since = int(cursor) if cursor else 0
+            for m in self._chat.fetch_history(cid, since=since):
                 if m.get("sender_id") == self._chat.agent_id:
-                    self._cursors.set_cursor(cid, m["created_at"])   # advance past own message, don't observe it
+                    self._cursors.set_cursor(cid, str(m["seq"]))   # advance past own message, don't observe it
                     continue
                 obs.append(Observation(
-                    source="internal_chat",
+                    source="internal_messaging",
                     trust_label=m.get("trust_label", "internal"),
                     ref=f"{cid}/{m['id']}",
                     body=m["body"],
                     sender=m.get("sender_id"),
                     ts=m.get("created_at"),
                 ))
-                self._cursors.set_cursor(cid, m["created_at"])
+                self._cursors.set_cursor(cid, str(m["seq"]))
 
         return PerceptionBundle(obs)

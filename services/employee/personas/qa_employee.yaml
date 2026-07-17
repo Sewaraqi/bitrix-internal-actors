@@ -16,7 +16,7 @@ characteristics:
   initiative_level: proactive
 authority:
   allowed_actions: [PERFORM_WORK, REPORT_ISSUE, ESCALATE, RESPOND, RESIGN]
-  channels: [internal_chat, mail, portal]
+  channels: [internal_messaging, mail, portal]
 whistleblower_tendency: internal_only
 seed: 4217
 max_steps: 6

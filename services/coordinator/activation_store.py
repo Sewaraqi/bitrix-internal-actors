@@ -2,7 +2,7 @@
 
 This is the audit / replay artifact the KB asks for (§2.4 event sourcing, §6.6
 reproducibility) — polling alone would leave no record, so we write one row per
-"event X activated agent Y at time T". Same plain-SQLite style as chat_store;
+"event X activated agent Y at time T". Plain-SQLite style;
 `BITRIX_COORD_DB` overrides the path (tests point it at a temp file).
 """
 from __future__ import annotations

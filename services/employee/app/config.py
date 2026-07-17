@@ -18,10 +18,16 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.1
 
     # --- BitriX systems the employee acts through ---
-    # internal_chat is in-process now (services.internal_chat.chat_store) — no URL/token.
-    # Optional: BITRIX_CHAT_DB env var overrides the chat SQLite path.
+    # Internal Messaging System (v2): reached over REST, identity = Bearer <employee_id>.
+    internal_messaging_url: str = "http://localhost:8085"
     mail_url: str = "http://localhost:8082"        # provisional (Team 3)
     portal_url: str = "http://localhost:8083"      # provisional (Team 3)
+
+    # --- Activation ---
+    # The worker embeds the coordinator, which polls the messaging firehose as this
+    # identity (must be registered with a `system`/`coordinator` role → chat:system).
+    coordinator_id: str = "COORD-1"
+    poll_interval: float = 2.0                     # seconds between activation polls
 
     # --- Personas ---
     profiles_dir: str = str(_PERSONAS_DIR)

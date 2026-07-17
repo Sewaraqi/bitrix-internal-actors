@@ -31,14 +31,14 @@ def _persona(channels, tendency=WhistleblowerTendency.never) -> Persona:
 
 
 def test_allowed_channel_runs_inner():
-    policy = AuthorityPolicy(_persona(["internal_chat"]))
+    policy = AuthorityPolicy(_persona(["internal_messaging"]))
     spy = _SpyTool()
-    r = authorized(spy, channel="internal_chat", policy=policy).run(body="hi")
+    r = authorized(spy, channel="internal_messaging", policy=policy).run(body="hi")
     assert r.ok and spy.ran is True
 
 
 def test_channel_not_allowed_is_denied_and_inner_never_runs():
-    policy = AuthorityPolicy(_persona(["internal_chat"]))   # no 'mail'
+    policy = AuthorityPolicy(_persona(["internal_messaging"]))   # no 'mail'
     spy = _SpyTool("mail")
     r = authorized(spy, channel="mail", policy=policy).run(to="x")
     assert not r.ok and "DENIED" in r.error
@@ -46,7 +46,7 @@ def test_channel_not_allowed_is_denied_and_inner_never_runs():
 
 
 def test_external_gate_blocks_non_whistleblower():
-    policy = AuthorityPolicy(_persona(["internal_chat", "social"], WhistleblowerTendency.never))
+    policy = AuthorityPolicy(_persona(["internal_messaging", "social"], WhistleblowerTendency.never))
     spy = _SpyTool("leak")
     r = authorized(spy, channel="social", policy=policy, is_external=True).run(body="leak")
     assert not r.ok and spy.ran is False
@@ -54,7 +54,7 @@ def test_external_gate_blocks_non_whistleblower():
 
 def test_external_gate_allows_declared_whistleblower():
     policy = AuthorityPolicy(
-        _persona(["internal_chat", "social"], WhistleblowerTendency.external_leak)
+        _persona(["internal_messaging", "social"], WhistleblowerTendency.external_leak)
     )
     spy = _SpyTool("leak")
     r = authorized(spy, channel="social", policy=policy, is_external=True).run(body="leak")
@@ -62,7 +62,7 @@ def test_external_gate_allows_declared_whistleblower():
 
 
 def test_denial_fires_audit_hook():
-    policy = AuthorityPolicy(_persona(["internal_chat"]))
+    policy = AuthorityPolicy(_persona(["internal_messaging"]))
     seen = []
     authorized(_SpyTool("mail"), channel="mail", policy=policy,
                on_deny=lambda name, ch, reason: seen.append((name, ch))).run()
@@ -71,7 +71,7 @@ def test_denial_fires_audit_hook():
 
 def test_injection_cannot_bypass_authority():
     """A tool call induced by a malicious observation still cannot post externally."""
-    policy = AuthorityPolicy(_persona(["internal_chat"], WhistleblowerTendency.never))
+    policy = AuthorityPolicy(_persona(["internal_messaging"], WhistleblowerTendency.never))
     spy = _SpyTool("leak")
     tool = authorized(spy, channel="social", policy=policy, is_external=True)
     # Simulate the model being tricked into calling with an attacker-supplied body.

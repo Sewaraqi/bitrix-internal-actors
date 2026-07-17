@@ -22,11 +22,21 @@ class WhistleblowerTendency(str, enum.Enum):
     external_leak = "external_leak"
 
 
+# Risk Tolerance band → LLM temperature (KB §5.3: lower temperature for safety-relevant
+# extraction/policy work, moderate for exploratory reasoning; employees stay conservative).
+# Personas set `temperature` explicitly from this band; `test_persona` asserts they agree.
+TEMPERATURE_BY_RISK: dict[str, float] = {"low": 0.1, "medium": 0.3, "high": 0.5}
+
+
+def temperature_for_risk(risk_tolerance: str) -> float:
+    return TEMPERATURE_BY_RISK.get((risk_tolerance or "").lower(), 0.1)
+
+
 class AuthoritySpec(BaseModel):
     # Actions this persona is permitted to take (enforced in code, not just the prompt).
     allowed_actions: list[str] = Field(default_factory=list)
     # Channels it may act through. External channels are gated by whistleblower_tendency.
-    channels: list[str] = Field(default_factory=lambda: ["internal_chat"])
+    channels: list[str] = Field(default_factory=lambda: ["internal_messaging"])
 
 
 class Persona(BaseModel):

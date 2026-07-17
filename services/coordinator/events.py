@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class ActivationEvent:
     kind: str                                # CHAT_MESSAGE | SCENARIO_EVENT
-    source: str                              # internal_chat | scenario
+    source: str                              # internal_messaging | scenario
     name: str | None = None                  # scenario name, e.g. SUSPICIOUS_SAMPLE
     channel_id: str | None = None
     message_id: str | None = None
