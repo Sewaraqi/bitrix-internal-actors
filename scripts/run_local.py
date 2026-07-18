@@ -144,11 +144,15 @@ def main() -> int:
     print("[run_local] seeding world ...")
     cid = _seed_via_rest(base)
 
-    # employee worker (unless skipped)
-    if not args.no_employee:
-        if not env.get("EMPLOYEE_OPENAI_API_KEY"):
-            print("[run_local] WARNING: EMPLOYEE_OPENAI_API_KEY not set — the employee "
-                  "will error when a persona activates. Use --no-employee to skip it.")
+    # employee worker — needs an LLM key; skip gracefully (keep chat up) if absent.
+    want_employee = not args.no_employee
+    if want_employee and not env.get("EMPLOYEE_OPENAI_API_KEY"):
+        print("[run_local] EMPLOYEE_OPENAI_API_KEY is not set — skipping the employee worker "
+              "(the chat stays up). To run the employee, set the key and re-run:")
+        print('[run_local]     PowerShell:  $env:EMPLOYEE_OPENAI_API_KEY = "sk-..."')
+        print("[run_local]     bash:        export EMPLOYEE_OPENAI_API_KEY=sk-...")
+        want_employee = False
+    if want_employee:
         env["EMPLOYEE_INTERNAL_MESSAGING_URL"] = base
         print("[run_local] starting employee worker ...")
         procs.append(subprocess.Popen(
@@ -163,11 +167,14 @@ def main() -> int:
     print("[run_local] Ctrl+C to stop everything.\n")
 
     try:
-        while all(p.poll() is None for p in procs) or (args.full and args.no_employee):
+        while True:
+            # Host subprocesses (SQLite chat / employee). If any exits, tear down the
+            # rest. With no host procs (--full, or employee skipped in Docker mode),
+            # just idle until Ctrl+C — the chat runs in Docker.
+            if procs and not all(p.poll() is None for p in procs):
+                print("[run_local] a process exited; shutting down the rest.")
+                break
             time.sleep(0.5)
-            if args.full and args.no_employee and not procs:
-                continue
-        print("[run_local] a process exited; shutting down the rest.")
     except KeyboardInterrupt:
         print("\n[run_local] stopping ...")
     _shutdown(procs, args.full)
