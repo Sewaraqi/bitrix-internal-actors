@@ -10,7 +10,7 @@ endif
 .DEFAULT_GOAL := help
 .PHONY: help install sync infra-up infra-down migrate \
         run-coo run-employees run-internal-messaging run-staff-portal run-audit \
-        test lint format typecheck check clean
+        run-local test lint format typecheck check clean
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -41,6 +41,9 @@ run-employees:  ## Run the employee agents service
 
 run-internal-messaging:  ## Run the Internal Messaging service
 	uv run uvicorn services.internal_messaging.app.main:app --reload --port 8085
+
+run-local:  ## One command: start internal chat + seed + employee (SQLite, needs EMPLOYEE_OPENAI_API_KEY)
+	python scripts/run_local.py
 
 run-staff-portal:  ## Run the Staff Portal service
 	uv run uvicorn services.staff_portal.app.main:app --reload --port 8004
