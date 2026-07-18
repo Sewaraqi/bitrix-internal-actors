@@ -34,10 +34,30 @@ class EmployeeRuntime:
     executor: ToolExecutor | None = None
 
     def activate(self, event: ActivationEvent) -> str | None:
-        return run_cycle(
-            self.agent, self.perception, event,
-            memory=self.memory, executor=self.executor,
-        )
+        # One bad cycle (LLM error, tool failure, …) must never crash the worker —
+        # log it and move on, so other activations/personas keep running (KB §4.5,
+        # tech-design §12). The coordinator's cursor still advances, so the failing
+        # message is not retried in a tight loop.
+        eid = self.agent.employee_id
+        print(f"[employee] {eid} activated by {event.kind} "
+              f"({event.message_id or event.name or '-'})")
+        try:
+            answer = run_cycle(
+                self.agent, self.perception, event,
+                memory=self.memory, executor=self.executor,
+            )
+        except Exception as exc:  # noqa: BLE001 — deliberately broad: resilience boundary
+            print(f"[employee] {eid} cycle failed ({type(exc).__name__}: {exc}); continuing.")
+            if self.memory is not None:
+                self.memory.remember("ERROR", ref=event.message_id or event.name,
+                                     summary=f"{type(exc).__name__}: {exc}"[:120],
+                                     correlation_id=event.correlation_id)
+            return None
+        if answer is None:
+            print(f"[employee] {eid} had nothing new to act on.")
+        else:
+            print(f"[employee] {eid} acted → {answer[:160]}")
+        return answer
 
 
 def make_activator(
