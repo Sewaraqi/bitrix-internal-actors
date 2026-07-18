@@ -147,6 +147,8 @@ def run(
             if max_polls is not None and polls >= max_polls:
                 break
             time.sleep(interval)
+    except KeyboardInterrupt:
+        pass                       # clean exit on Ctrl+C (no traceback)
     finally:
         if chat_http is None:      # only close a client we created
             http.close()
