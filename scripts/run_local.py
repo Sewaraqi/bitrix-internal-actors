@@ -1,21 +1,29 @@
 """Run the internal chat + employee together, with one command.
 
-Starts the Internal Messaging System (SQLite, zero-infra), waits for it to be
-healthy, seeds the starting channel, then launches the employee worker pointed at
-it. Ctrl+C stops everything.
+Two modes:
 
-Usage (use the project's Python, e.g. the .venv one):
-    python scripts/run_local.py                 # chat + seed + employee
-    python scripts/run_local.py --no-employee   # just chat + seed (no OpenAI key needed)
-    python scripts/run_local.py --port 8085
+  # FULL STACK — PostgreSQL + Redis + Kafka (needs Docker)
+  python scripts/run_local.py --full
+
+  # QUICK — SQLite, no cache, no bus (needs only Python; good for a fast look)
+  python scripts/run_local.py
+
+Both then seed the incident channel and launch the employee worker pointed at the
+chat. Ctrl+C stops everything (and `docker compose stop` in --full mode).
+
+Flags:
+  --full          use the Docker stack (Postgres/Redis/Kafka) instead of SQLite
+  --no-employee   chat + seed only (no OpenAI key needed)
+  --port          host port for the SQLite chat (default 8085; --full uses 8080)
 
 Env:
-    EMPLOYEE_OPENAI_API_KEY   required unless --no-employee (the employee's LLM)
-    CHAT_DB_PATH              optional (default ./data/chat.db)
+  EMPLOYEE_OPENAI_API_KEY   required unless --no-employee (the employee's LLM)
+  CHAT_DB_PATH              SQLite path in quick mode (default ./data/chat.db)
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -24,21 +32,58 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+_CORRELATION = "HT-2026-001"
 
 
-def _wait_health(url: str, timeout: float = 30.0) -> bool:
+def _get_json(url: str, headers: dict) -> dict | None:
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _post_json(url: str, headers: dict, body: dict) -> dict | None:
+    data = json.dumps(body).encode()
+    req = urllib.request.Request(
+        url, data=data, method="POST", headers={**headers, "Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _wait_health(url: str, timeout: float = 90.0) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=2) as r:
-                if r.status == 200:
-                    return True
-        except Exception:  # noqa: BLE001 — not up yet
-            time.sleep(0.5)
+        if _get_json(url, {}) == {"status": "ok"}:
+            return True
+        time.sleep(1.0)
     return False
 
 
-def _shutdown(procs: list[subprocess.Popen]) -> None:
+def _seed_via_rest(base: str) -> str | None:
+    """Create the HT-2026-001 incident room over REST — backend-agnostic, so it
+    works identically against SQLite or Postgres. Idempotent."""
+    hdr = {"Authorization": "Bearer COO-1"}
+    listing = _get_json(f"{base}/api/channels", hdr) or {}
+    for c in listing.get("data", {}).get("channels", []):
+        if c.get("correlation_id") == _CORRELATION:
+            print(f"[run_local] world already seeded (channel {c['channel']}).")
+            return c["channel"]
+    res = _post_json(f"{base}/api/channels", hdr, {
+        "type": "incident", "members": ["EMP-QA-17", "CEO-1"],
+        "name": "ht-crisis", "correlation_id": _CORRELATION,
+    })
+    cid = (res or {}).get("data", {}).get("channel")
+    print(f"[run_local] created incident channel {cid}")
+    return cid
+
+
+def _shutdown(procs: list[subprocess.Popen], full: bool) -> None:
     for p in reversed(procs):
         if p.poll() is None:
             p.terminate()
@@ -47,6 +92,9 @@ def _shutdown(procs: list[subprocess.Popen]) -> None:
             p.wait(timeout=5)
         except Exception:  # noqa: BLE001
             p.kill()
+    if full:
+        print("[run_local] stopping the docker stack ...")
+        subprocess.run(["docker", "compose", "stop"], cwd=str(ROOT), check=False)
 
 
 def main() -> int:
@@ -56,60 +104,73 @@ def main() -> int:
         pass
 
     ap = argparse.ArgumentParser(description="Run internal chat + employee locally.")
-    ap.add_argument("--port", type=int, default=8085)
+    ap.add_argument("--full", action="store_true", help="Docker stack: Postgres + Redis + Kafka")
     ap.add_argument("--no-employee", action="store_true", help="chat + seed only")
+    ap.add_argument("--port", type=int, default=8085, help="host port for SQLite (quick) mode")
     ap.add_argument("--db", default=os.environ.get("CHAT_DB_PATH", str(ROOT / "data" / "chat.db")))
     args = ap.parse_args()
 
     env = dict(os.environ)
-    env["CHAT_DB_PATH"] = args.db
-    base = f"http://localhost:{args.port}"
     py = sys.executable
     procs: list[subprocess.Popen] = []
 
-    # 1) chat server
-    print(f"[run_local] starting internal chat on {base}  (db={args.db})")
-    procs.append(subprocess.Popen(
-        [py, "-m", "uvicorn", "services.internal_messaging.app.main:app",
-         "--port", str(args.port), "--log-level", "warning"],
-        cwd=str(ROOT), env=env,
-    ))
+    if args.full:
+        # The chat + its Postgres/Redis/Kafka run in Docker; the container publishes 8080.
+        base = "http://localhost:8080"
+        print("[run_local] bringing up the full stack (Postgres + Redis + Kafka) via docker compose ...")
+        up = subprocess.run(["docker", "compose", "up", "-d", "internal-messaging"],
+                            cwd=str(ROOT), check=False)
+        if up.returncode != 0:
+            print("[run_local] ERROR: `docker compose up` failed (is Docker running?)")
+            return 1
+    else:
+        # SQLite chat as a host process — no Docker needed.
+        base = f"http://localhost:{args.port}"
+        env["CHAT_DB_PATH"] = args.db
+        print(f"[run_local] starting internal chat (SQLite) on {base}  (db={args.db})")
+        procs.append(subprocess.Popen(
+            [py, "-m", "uvicorn", "services.internal_messaging.app.main:app",
+             "--port", str(args.port), "--log-level", "warning"],
+            cwd=str(ROOT), env=env,
+        ))
+
     if not _wait_health(f"{base}/health"):
         print("[run_local] ERROR: chat did not become healthy")
-        _shutdown(procs)
+        _shutdown(procs, args.full)
         return 1
     print("[run_local] chat is up.")
 
-    # 2) seed one channel (idempotent)
+    # seed (over REST → works the same for SQLite or Postgres)
     print("[run_local] seeding world ...")
-    subprocess.run([py, "-m", "services.internal_messaging.bootstrap"],
-                   cwd=str(ROOT), env=env, check=False)
+    cid = _seed_via_rest(base)
 
-    # 3) employee worker (unless skipped)
+    # employee worker (unless skipped)
     if not args.no_employee:
         if not env.get("EMPLOYEE_OPENAI_API_KEY"):
             print("[run_local] WARNING: EMPLOYEE_OPENAI_API_KEY not set — the employee "
                   "will error when a persona activates. Use --no-employee to skip it.")
-        env.setdefault("EMPLOYEE_INTERNAL_MESSAGING_URL", base)
+        env["EMPLOYEE_INTERNAL_MESSAGING_URL"] = base
         print("[run_local] starting employee worker ...")
         procs.append(subprocess.Popen(
             [py, "-m", "services.employee.app.main"], cwd=str(ROOT), env=env,
         ))
 
-    print("\n[run_local] Running. Wake the employee by posting a mention, e.g.:")
-    print(f'  curl -X POST {base}/api/channels/<CID>/messages '
+    store = "PostgreSQL + Redis + Kafka" if args.full else "SQLite"
+    print(f"\n[run_local] Running ({store}). Wake the employee by posting a mention:")
+    print(f'  curl -X POST {base}/api/channels/{cid or "<CID>"}/messages '
           f'-H "Authorization: Bearer COO-1" -H "Content-Type: application/json" '
           f'-d "{{\\"body\\":\\"status @EMP-QA-17\\"}}"')
-    print("  (get <CID> from the 'created ... channel' line above)")
     print("[run_local] Ctrl+C to stop everything.\n")
 
     try:
-        while all(p.poll() is None for p in procs):
+        while all(p.poll() is None for p in procs) or (args.full and args.no_employee):
             time.sleep(0.5)
+            if args.full and args.no_employee and not procs:
+                continue
         print("[run_local] a process exited; shutting down the rest.")
     except KeyboardInterrupt:
         print("\n[run_local] stopping ...")
-    _shutdown(procs)
+    _shutdown(procs, args.full)
     return 0
 
 
