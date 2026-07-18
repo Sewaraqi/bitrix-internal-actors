@@ -27,8 +27,9 @@ dependencies = [
     # --- Event bus (pick one; aiokafka shown, swap for nats-py if using NATS) ---
     "aiokafka==0.11.0",
 
-    # --- LLM / RAG (OpenAI now; NIM later via base_url — both OpenAI-compatible) ---
-    "openai==1.51.0",              # base_url unset → OpenAI; set → NIM
+    # --- LLM / RAG ---
+    "anthropic==0.117.0",          # Claude — the agents' LLM (packages.llm.anthropic_client)
+    "openai==1.51.0",              # optional: OpenAI/NIM-compatible client (packages.llm.llm_client)
     "tiktoken==0.8.0",
 
     # --- Agents (employee/COO) runtime ---

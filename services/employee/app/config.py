@@ -1,7 +1,8 @@
 """Employee service configuration.
 
-LLM = OpenAI for now. Leave `openai_base_url` unset to use OpenAI's default
-endpoint; set it to a NIM URL later to switch to NVIDIA with no code change.
+LLM = Anthropic (Claude). Set `EMPLOYEE_ANTHROPIC_API_KEY`; the default model is
+`claude-opus-4-8` — override with `EMPLOYEE_ANTHROPIC_MODEL` (e.g.
+`claude-haiku-4-5`) for cheaper/faster simulation runs.
 """
 from pathlib import Path
 
@@ -11,11 +12,10 @@ _PERSONAS_DIR = Path(__file__).resolve().parent.parent / "personas"
 
 
 class Settings(BaseSettings):
-    # --- LLM ---
-    openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"       # dev default; gpt-4o for real runs
-    openai_base_url: str | None = None      # None -> OpenAI; NIM URL -> NVIDIA (later)
-    llm_temperature: float = 0.1
+    # --- LLM (Anthropic / Claude) ---
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-opus-4-8"    # override e.g. claude-haiku-4-5 for cheaper runs
+    anthropic_max_tokens: int = 4096
 
     # --- BitriX systems the employee acts through ---
     # Internal Messaging System (v2): reached over REST, identity = Bearer <employee_id>.

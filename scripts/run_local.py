@@ -13,11 +13,11 @@ chat. Ctrl+C stops everything (and `docker compose stop` in --full mode).
 
 Flags:
   --full          use the Docker stack (Postgres/Redis/Kafka) instead of SQLite
-  --no-employee   chat + seed only (no OpenAI key needed)
+  --no-employee   chat + seed only (no Anthropic key needed)
   --port          host port for the SQLite chat (default 8085; --full uses 8080)
 
 Env:
-  EMPLOYEE_OPENAI_API_KEY   required unless --no-employee (the employee's LLM)
+  EMPLOYEE_ANTHROPIC_API_KEY   required unless --no-employee (the employee's LLM)
   CHAT_DB_PATH              SQLite path in quick mode (default ./data/chat.db)
 """
 from __future__ import annotations
@@ -146,11 +146,11 @@ def main() -> int:
 
     # employee worker — needs an LLM key; skip gracefully (keep chat up) if absent.
     want_employee = not args.no_employee
-    if want_employee and not env.get("EMPLOYEE_OPENAI_API_KEY"):
-        print("[run_local] EMPLOYEE_OPENAI_API_KEY is not set — skipping the employee worker "
+    if want_employee and not env.get("EMPLOYEE_ANTHROPIC_API_KEY"):
+        print("[run_local] EMPLOYEE_ANTHROPIC_API_KEY is not set — skipping the employee worker "
               "(the chat stays up). To run the employee, set the key and re-run:")
-        print('[run_local]     PowerShell:  $env:EMPLOYEE_OPENAI_API_KEY = "sk-..."')
-        print("[run_local]     bash:        export EMPLOYEE_OPENAI_API_KEY=sk-...")
+        print('[run_local]     PowerShell:  $env:EMPLOYEE_ANTHROPIC_API_KEY = "sk-ant-..."')
+        print("[run_local]     bash:        export EMPLOYEE_ANTHROPIC_API_KEY=sk-ant-...")
         want_employee = False
     if want_employee:
         env["EMPLOYEE_INTERNAL_MESSAGING_URL"] = base

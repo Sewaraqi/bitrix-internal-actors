@@ -85,3 +85,22 @@ def test_employee_with_nothing_new_does_not_act(chat_service, chat_http, chat_cl
     event = ActivationEvent(kind="CHAT_MESSAGE", source="internal_messaging",
                             channel_id=ch.channel, actor_id="COO-1", mentions=["EMP-QA-17"])
     assert runtime.activate(event) is None
+
+
+class _RaisingLlm:
+    """Stands in for an LLM that errors (e.g. Anthropic 429 rate_limit_error)."""
+    def invoke(self, messages):
+        raise RuntimeError("LLM unavailable (429)")
+
+
+def test_failed_cycle_does_not_crash_the_worker(
+    chat_service, chat_http, chat_client, coord_reader, coord_db
+):
+    ch = chat_service.create_channel("COO-1", "incident", ["EMP-QA-17"], name="ht")
+    chat_service.send_message("COO-1", ch.channel, "report status @EMP-QA-17")
+
+    runtime = _qa_runtime(_RaisingLlm(), chat_http, chat_client)
+    coord = Coordinator(activate=make_activator({"EMP-QA-17": runtime}), reader=coord_reader)
+
+    fired = coord.poll_once()          # must NOT raise despite the LLM error
+    assert [a for a, _ in fired] == ["EMP-QA-17"]   # activated, then failed gracefully

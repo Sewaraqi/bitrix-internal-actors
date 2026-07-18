@@ -7,7 +7,7 @@ each persona when it is mentioned or a scenario event targets it. Configuration
 `Settings` (env prefix `EMPLOYEE_`).
 
 Prereqs: the internal_messaging service is running and seeded (see
-`services/internal_messaging/bootstrap.py`), and `EMPLOYEE_OPENAI_API_KEY` is set.
+`services/internal_messaging/bootstrap.py`), and `EMPLOYEE_ANTHROPIC_API_KEY` is set.
 
 Run:
     python -m services.employee.app.main

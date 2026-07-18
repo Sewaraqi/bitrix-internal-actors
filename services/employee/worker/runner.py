@@ -37,21 +37,20 @@ from services.employee.tools.mail_tool import MailSendTool
 from services.employee.tools.portal_task_tool import PortalTaskUpdateTool
 from services.employee.worker.activation import EmployeeRuntime, make_activator
 
-# persona -> its LLM. Injectable so tests pass a fake (and so the OpenAI import stays
-# lazy — importing this module must not require `openai`).
+# persona -> its LLM. Injectable so tests pass a fake (and so the anthropic import
+# stays lazy — importing this module must not require the SDK).
 LlmFactory = Callable[[Persona], LLM]
 
 
 def _default_llm(persona: Persona, settings: Settings) -> LLM:
-    from packages.llm.llm_client import LlmClient, LlmConfig  # lazy: keeps openai optional
+    # Lazy import keeps the anthropic SDK out of the import path until an LLM is built.
+    from packages.llm.anthropic_client import AnthropicClient, AnthropicConfig
 
-    return LlmClient(
-        LlmConfig(
-            api_key=settings.openai_api_key,
-            model_name=settings.openai_model,
-            base_url=settings.openai_base_url,
-            temperature=persona.temperature,
-            seed=persona.seed,
+    return AnthropicClient(
+        AnthropicConfig(
+            api_key=settings.anthropic_api_key,
+            model_name=settings.anthropic_model,
+            max_tokens=settings.anthropic_max_tokens,
         )
     )
 
