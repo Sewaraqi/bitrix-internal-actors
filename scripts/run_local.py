@@ -160,10 +160,17 @@ def main() -> int:
         ))
 
     store = "PostgreSQL + Redis + Kafka" if args.full else "SQLite"
+    cid_s = cid or "<CID>"
     print(f"\n[run_local] Running ({store}). Wake the employee by posting a mention:")
-    print(f'  curl -X POST {base}/api/channels/{cid or "<CID>"}/messages '
-          f'-H "Authorization: Bearer COO-1" -H "Content-Type: application/json" '
-          f'-d "{{\\"body\\":\\"status @EMP-QA-17\\"}}"')
+    if os.name == "nt":
+        # PowerShell: `curl` is an alias for Invoke-WebRequest, so use Invoke-RestMethod.
+        print(f'  Invoke-RestMethod -Method Post -Uri "{base}/api/channels/{cid_s}/messages" '
+              f'-Headers @{{Authorization="Bearer COO-1"}} -ContentType "application/json" '
+              f'-Body \'{{"body":"status @EMP-QA-17"}}\'')
+    else:
+        print(f"  curl -X POST {base}/api/channels/{cid_s}/messages "
+              f'-H "Authorization: Bearer COO-1" -H "Content-Type: application/json" '
+              f'-d \'{{"body":"status @EMP-QA-17"}}\'')
     print("[run_local] Ctrl+C to stop everything.\n")
 
     try:
