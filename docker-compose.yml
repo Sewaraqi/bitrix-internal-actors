@@ -15,7 +15,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bitrix}"]
+      # name the DB explicitly; without -d, pg_isready defaults dbname to the username
+      # ("bitrix"), which doesn't exist and logs a FATAL every interval (cosmetic noise).
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bitrix} -d ${POSTGRES_DB:-bitrix_internal}"]
       interval: 5s
       timeout: 3s
       retries: 10
