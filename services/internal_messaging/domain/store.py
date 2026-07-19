@@ -33,6 +33,17 @@ class SqliteStore:
         conn.row_factory = sqlite3.Row
         return conn
 
+    def _next_seq(self, conn: sqlite3.Connection) -> int:
+        """The single monotonic order cursor, derived from the DB (max seq across
+        channels + messages, + 1) so it survives service restarts. An in-process
+        counter would reset to 1 on every restart and collide, breaking `since`."""
+        row = conn.execute(
+            "SELECT COALESCE(MAX(s), 0) + 1 AS n FROM ("
+            "  SELECT MAX(seq) AS s FROM messages "
+            "  UNION ALL SELECT MAX(seq) AS s FROM channels)"
+        ).fetchone()
+        return row["n"]
+
     def _init(self) -> None:
         parent = Path(self._db_path).parent
         if str(parent) not in ("", "."):
@@ -86,8 +97,8 @@ class SqliteStore:
     ) -> dict:
         channel_id = self._ids.new("chan")
         now = self._clock.now().isoformat()
-        seq = self._ids.next_seq()
         with self._connect() as conn:
+            seq = self._next_seq(conn)
             conn.execute(
                 "INSERT INTO channels (id, type, name, correlation_id, sim_time, seq) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
@@ -178,9 +189,9 @@ class SqliteStore:
         correlation_id: str | None,
     ) -> dict:
         message_id = self._ids.new("msg")
-        seq = self._ids.next_seq()
         now = self._clock.now().isoformat()
         with self._connect() as conn:
+            seq = self._next_seq(conn)
             conn.execute(
                 "INSERT INTO messages "
                 "(id, seq, channel_id, sender_id, body, source, trust_label, "
