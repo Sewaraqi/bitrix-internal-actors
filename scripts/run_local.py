@@ -35,6 +35,23 @@ ROOT = Path(__file__).resolve().parent.parent
 _CORRELATION = "HT-2026-001"
 
 
+def _load_dotenv(path: Path) -> None:
+    """Populate os.environ from a .env file (KEY=VALUE lines) without overriding
+    values already set in the shell. Stdlib-only so run_local stays dependency-free.
+    Lets you keep EMPLOYEE_ANTHROPIC_API_KEY in .env instead of pasting it each run."""
+    if not path.exists():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def _get_json(url: str, headers: dict) -> dict | None:
     req = urllib.request.Request(url, headers=headers)
     try:
@@ -102,6 +119,8 @@ def main() -> int:
         sys.stdout.reconfigure(line_buffering=True)   # show progress live, not on exit
     except Exception:  # noqa: BLE001
         pass
+
+    _load_dotenv(ROOT / ".env")   # so EMPLOYEE_ANTHROPIC_API_KEY can live in .env, not the shell
 
     ap = argparse.ArgumentParser(description="Run internal chat + employee locally.")
     ap.add_argument("--full", action="store_true", help="Docker stack: Postgres + Redis + Kafka")
